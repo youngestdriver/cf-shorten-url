@@ -1,6 +1,7 @@
-name = "cf-shorten-url"
+name = "url"
 main = "src/index.js"
 compatibility_date = "2026-01-01"
+keep_vars = true
 
 [vars]
 RESULT_PAGE = "false"
@@ -17,7 +18,11 @@ REDIRECT_STATUS = "302"
 ALLOW_UNAUTHENTICATED = "false"
 
 # Bind your existing or new Cloudflare KV namespace here.
-# After setting the namespace id, configure your API token as a Worker secret:
+# Option 1 (recommended for Cloudflare Workers Builds on public repos):
+#   Set Build variable `LINKS_KV_ID` to your 32-char KV Namespace ID and use Build command `npm run cf:prepare`.
+# Option 2 (local deploy):
+#   Replace the placeholder ID below with your 32-char KV Namespace ID directly.
+# Also configure your API token as a Worker secret:
 #   npx wrangler secret put API_TOKEN
 [[kv_namespaces]]
 binding = "LINKS"

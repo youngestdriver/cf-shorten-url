@@ -8,6 +8,7 @@
     "node": ">=20"
   },
   "scripts": {
+    "cf:prepare": "node scripts/prepare-wrangler.mjs",
     "dev": "npx wrangler dev",
     "deploy": "npx wrangler deploy",
     "test": "node --test test/*.test.js"

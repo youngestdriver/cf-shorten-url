@@ -40,9 +40,13 @@ npx wrangler secret put API_TOKEN
 npx wrangler deploy
 ```
 
-如果使用 **Cloudflare Workers GitHub 集成自动部署**：
-1. 在 Cloudflare Dashboard -> Workers & Pages 中关联本仓库（`main` 分支）。
-2. 在 Worker 的 **Settings -> Variables and Secrets** 中添加 Secret `API_TOKEN` 与 KV 绑定 `LINKS`。
+如果使用 **Cloudflare Workers GitHub 集成自动部署**（公开仓库推荐方式，不在仓库提交真实 KV ID）：
+1. 在 Cloudflare Dashboard -> Workers & Pages 中将 Worker（默认名称 `url`）关联本仓库 `main` 分支。
+2. 在 **Build configuration** 中配置：
+   - **Build command**：`npm run cf:prepare`
+   - **Deploy command**：`npx wrangler deploy`（保持默认）
+   - **Build variables**：添加 `LINKS_KV_ID`，值为 KV 命名空间的 **32 位十六进制 ID**（可在 Cloudflare Dashboard -> Storage & Databases -> Workers KV 中复制，注意不是显示名称）。
+3. 在 Worker 的 **Settings -> Variables and Secrets** 中添加 Secret `API_TOKEN`。
 
 ---
 
