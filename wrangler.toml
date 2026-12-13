@@ -1,0 +1,24 @@
+name = "cf-shorten-url"
+main = "src/index.js"
+compatibility_date = "2026-01-01"
+
+[vars]
+RESULT_PAGE = "false"
+CORS = "true"
+CORS_ORIGIN = "*"
+UNIQUE_LINK = "false"
+CUSTOM_LINK = "true"
+OVERWRITE_KV = "false"
+SNAPCHAT_MODE = "false"
+VISIT_COUNT = "true"
+LOAD_KV = "true"
+RANDOM_KEY_LENGTH = "6"
+REDIRECT_STATUS = "302"
+ALLOW_UNAUTHENTICATED = "false"
+
+# Bind your existing or new Cloudflare KV namespace here.
+# After setting the namespace id, configure your API token as a Worker secret:
+#   npx wrangler secret put API_TOKEN
+[[kv_namespaces]]
+binding = "LINKS"
+id = "REPLACE_WITH_YOUR_KV_NAMESPACE_ID"

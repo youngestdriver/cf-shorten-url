@@ -1,0 +1,15 @@
+{
+  "name": "cf-shorten-url",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Modern Cloudflare Workers URL shortener backed by KV with token auth and self-hosted management UI",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "npx wrangler dev",
+    "deploy": "npx wrangler deploy",
+    "test": "node --test test/*.test.js"
+  }
+}
