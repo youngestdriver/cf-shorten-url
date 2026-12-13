@@ -15,7 +15,7 @@ VISIT_COUNT = "true"
 LOAD_KV = "true"
 RANDOM_KEY_LENGTH = "6"
 REDIRECT_STATUS = "302"
-ALLOW_UNAUTHENTICATED = "false"
+ALLOW_UNAUTHENTICATED = "true"
 
 # Bind your existing or new Cloudflare KV namespace here.
 # Option 1 (recommended for Cloudflare Workers Builds on public repos):
