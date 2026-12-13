@@ -8,6 +8,7 @@ import {
   putLink,
   putUniqueLinkIndex,
   saveRandomLink,
+  updateLink,
 } from "./kv.js";
 import {
   isInternalKey,
@@ -135,6 +136,103 @@ async function handleAdd(body, request, env, config) {
   }
 }
 
+async function handleUpdate(body, request, env, config) {
+  const keyCheck = normalizeManualKey(body.key);
+  if (!keyCheck.valid) {
+    return jsonResponse({ status: 400, error: keyCheck.error }, 400, config);
+  }
+
+  const rawUrl = body.url;
+  if (!isValidHttpUrl(rawUrl)) {
+    return jsonResponse(
+      {
+        status: 400,
+        url: typeof rawUrl === "string" ? rawUrl : "",
+        error: "Error: Url illegal.",
+      },
+      400,
+      config
+    );
+  }
+
+  const oldKey = keyCheck.key;
+  const normalizedUrl = rawUrl.trim();
+  const rawNewKey = typeof body.new_key === "string" ? body.new_key.trim() : "";
+
+  let targetKey = oldKey;
+  if (rawNewKey !== "" && rawNewKey !== oldKey) {
+    if (!config.customLink) {
+      return jsonResponse(
+        { status: 403, error: "Error: Custom key is disabled." },
+        403,
+        config
+      );
+    }
+    const newKeyCheck = validateCustomKey(rawNewKey);
+    if (!newKeyCheck.valid) {
+      return jsonResponse(
+        { status: 400, key: rawNewKey, error: newKeyCheck.error },
+        400,
+        config
+      );
+    }
+    targetKey = newKeyCheck.key;
+  }
+
+  if (isSelfRedirect(request.url, normalizedUrl, targetKey)) {
+    return jsonResponse(
+      { status: 400, key: targetKey, error: "Error: Self-redirect loop is not allowed." },
+      400,
+      config
+    );
+  }
+
+  try {
+    const oldUrl = await getLink(env.LINKS, oldKey);
+    if (oldUrl === null) {
+      return jsonResponse(
+        { status: 404, key: oldKey, error: "Error: Key not exist." },
+        404,
+        config
+      );
+    }
+
+    if (targetKey !== oldKey) {
+      const existingTarget = await getLink(env.LINKS, targetKey);
+      const allowOverwrite = config.overwriteKv || body.overwrite === true;
+      if (existingTarget !== null && !allowOverwrite) {
+        return jsonResponse(
+          { status: 409, key: targetKey, error: "Error: Specific key existed." },
+          409,
+          config
+        );
+      }
+    }
+
+    await updateLink(env.LINKS, {
+      oldKey,
+      newKey: targetKey,
+      oldUrl,
+      newUrl: normalizedUrl,
+      preserveCount: config.visitCount,
+      uniqueLink: config.uniqueLink,
+    });
+
+    return jsonResponse(
+      { status: 200, key: targetKey, old_key: oldKey, url: normalizedUrl, error: "" },
+      200,
+      config
+    );
+  } catch (error) {
+    console.error("KV update error during update:", error);
+    return jsonResponse(
+      { status: 500, key: oldKey, error: "Error: Failed to update KV." },
+      500,
+      config
+    );
+  }
+}
+
 async function handleDel(body, env, config) {
   const keyCheck = normalizeManualKey(body.key);
   if (!keyCheck.valid) {
@@ -249,6 +347,8 @@ export async function handleApiRequest(request, env, config) {
   switch (body.cmd) {
     case "add":
       return handleAdd(body, request, env, config);
+    case "update":
+      return handleUpdate(body, request, env, config);
     case "del":
       return handleDel(body, env, config);
     case "qry":
@@ -257,7 +357,7 @@ export async function handleApiRequest(request, env, config) {
       return handleQryAll(env, config);
     default:
       return jsonResponse(
-        { status: 400, error: "Error: Unsupported cmd. Expected add, del, qry, or qryall." },
+        { status: 400, error: "Error: Unsupported cmd. Expected add, update, del, qry, or qryall." },
         400,
         config
       );

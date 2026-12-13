@@ -115,6 +115,17 @@ curl -X POST https://your-domain.example/api \
   -d '{"cmd":"del","key":"demo"}'
 ```
 
+### 修改短链（`update`）
+
+支持仅修改目标长链接，或同时重命名短码（`new_key`，会自动迁移访问计数）：
+
+```bash
+curl -X POST https://your-domain.example/api \
+  -H "Authorization: Bearer YOUR_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"cmd":"update","key":"demo","new_key":"demo-v2","url":"https://example.com/updated"}'
+```
+
 ---
 
 ## 本地开发与测试

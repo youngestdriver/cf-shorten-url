@@ -100,6 +100,38 @@ export async function deleteLink(
   }
 }
 
+export async function updateLink(
+  kv,
+  { oldKey, newKey, oldUrl, newUrl, preserveCount = true, uniqueLink = false }
+) {
+  await kv.put(newKey, newUrl);
+
+  if (uniqueLink) {
+    if (typeof oldUrl === "string" && oldUrl !== "" && (oldUrl !== newUrl || oldKey !== newKey)) {
+      const oldHash = await sha512Hex(oldUrl);
+      for (const indexKey of [`${HASH_PREFIX}${oldHash}`, oldHash]) {
+        const mapped = await kv.get(indexKey);
+        if (mapped === oldKey) {
+          await kv.delete(indexKey);
+        }
+      }
+    }
+    await putUniqueLinkIndex(kv, newUrl, newKey);
+  }
+
+  if (newKey !== oldKey) {
+    if (preserveCount) {
+      const oldCountKey = `${oldKey}${COUNT_SUFFIX}`;
+      const existingCount = await kv.get(oldCountKey);
+      if (existingCount !== null) {
+        await kv.put(`${newKey}${COUNT_SUFFIX}`, existingCount);
+        await kv.delete(oldCountKey);
+      }
+    }
+    await kv.delete(oldKey);
+  }
+}
+
 async function mapConcurrent(items, concurrency, mapper) {
   const results = new Array(items.length);
   for (let i = 0; i < items.length; i += concurrency) {

@@ -70,6 +70,8 @@ test("system routes: healthz, favicon, robots, OPTIONS, and homepage", async () 
   assert.equal(homeResp.status, 200);
   const homeHtml = await homeResp.text();
   assert.match(homeHtml, /URL Shortener/);
+  assert.match(homeHtml, /edit-modal/);
+  assert.match(homeHtml, /修改/);
   assert.doesNotMatch(homeHtml, /crazypeace\.github\.io/);
 });
 
@@ -383,4 +385,98 @@ test("redirect behavior: query merging, async visit count resilience, HEAD safet
     createCtx()
   );
   assert.equal(multiSegResp.status, 404);
+});
+
+test("update command: updates URL in place, renames key while preserving count, updates unique_link index, and validates inputs", async () => {
+  const kv = new MockKV();
+  const env = makeEnv(kv, { UNIQUE_LINK: "true" });
+
+  // Seed link with visit count
+  await postApi({ cmd: "add", key: "oldkey", url: "https://example.com/v1" }, env);
+  await kv.put("oldkey-count", "15");
+  const v1Hash = await sha512Hex("https://example.com/v1");
+  assert.equal(await kv.get(`__hash__:${v1Hash}`), "oldkey");
+
+  // 1. In-place URL update preserves count and rotates unique_link index
+  const inPlaceResp = await postApi(
+    { cmd: "update", key: "oldkey", url: "https://example.com/v2" },
+    env
+  );
+  assert.equal(inPlaceResp.status, 200);
+  assert.deepEqual(await inPlaceResp.json(), {
+    status: 200,
+    key: "oldkey",
+    old_key: "oldkey",
+    url: "https://example.com/v2",
+    error: "",
+  });
+  assert.equal(await kv.get("oldkey"), "https://example.com/v2");
+  assert.equal(await kv.get("oldkey-count"), "15");
+  assert.equal(await kv.get(`__hash__:${v1Hash}`), null);
+  const v2Hash = await sha512Hex("https://example.com/v2");
+  assert.equal(await kv.get(`__hash__:${v2Hash}`), "oldkey");
+
+  // 2. Rename key migrates count and removes old key
+  const renameResp = await postApi(
+    { cmd: "update", key: "oldkey", new_key: "newkey", url: "https://example.com/v3" },
+    env
+  );
+  assert.equal(renameResp.status, 200);
+  assert.deepEqual(await renameResp.json(), {
+    status: 200,
+    key: "newkey",
+    old_key: "oldkey",
+    url: "https://example.com/v3",
+    error: "",
+  });
+  assert.equal(await kv.get("oldkey"), null);
+  assert.equal(await kv.get("oldkey-count"), null);
+  assert.equal(await kv.get("newkey"), "https://example.com/v3");
+  assert.equal(await kv.get("newkey-count"), "15");
+  const v3Hash = await sha512Hex("https://example.com/v3");
+  assert.equal(await kv.get(`__hash__:${v2Hash}`), null);
+  assert.equal(await kv.get(`__hash__:${v3Hash}`), "newkey");
+
+  // 3. Non-existent source key -> 404
+  const missingResp = await postApi(
+    { cmd: "update", key: "does-not-exist", url: "https://example.com/x" },
+    env
+  );
+  assert.equal(missingResp.status, 404);
+
+  // 4. Rename onto existing key -> 409 unless overwrite: true
+  await postApi({ cmd: "add", key: "taken", url: "https://example.com/taken" }, env);
+  const conflictResp = await postApi(
+    { cmd: "update", key: "newkey", new_key: "taken", url: "https://example.com/v4" },
+    env
+  );
+  assert.equal(conflictResp.status, 409);
+
+  const overwriteRenameResp = await postApi(
+    { cmd: "update", key: "newkey", new_key: "taken", url: "https://example.com/v4", overwrite: true },
+    env
+  );
+  assert.equal(overwriteRenameResp.status, 200);
+  assert.equal(await kv.get("taken"), "https://example.com/v4");
+  assert.equal(await kv.get("taken-count"), "15");
+  assert.equal(await kv.get("newkey"), null);
+
+  // 5. Validation guards: invalid URL, reserved new_key, self-redirect loop
+  const badUrlResp = await postApi(
+    { cmd: "update", key: "taken", url: "ftp://example.com/file" },
+    env
+  );
+  assert.equal(badUrlResp.status, 400);
+
+  const reservedResp = await postApi(
+    { cmd: "update", key: "taken", new_key: "api", url: "https://example.com/ok" },
+    env
+  );
+  assert.equal(reservedResp.status, 400);
+
+  const loopResp = await postApi(
+    { cmd: "update", key: "taken", new_key: "loopme", url: "https://short.example.com/loopme" },
+    env
+  );
+  assert.equal(loopResp.status, 400);
 });

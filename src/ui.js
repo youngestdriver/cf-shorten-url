@@ -112,8 +112,31 @@ table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 0.9
 th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--border); vertical-align: middle; }
 th { color: var(--muted); font-weight: 600; font-size: 0.82rem; }
 .url-cell { max-width: 380px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.actions-cell { display: flex; gap: 6px; }
+.actions-cell { display: flex; gap: 6px; white-space: nowrap; }
 .empty { color: var(--muted); font-size: 0.9rem; padding: 14px 0; text-align: center; }
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.55);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  z-index: 50;
+}
+.modal-backdrop.show { display: flex; }
+.modal {
+  width: 100%;
+  max-width: 520px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 20px;
+}
+.modal h2 { margin: 0 0 14px; font-size: 1.08rem; }
+.modal-field { margin-bottom: 12px; }
+.modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 16px; }
+.hint { font-size: 0.8rem; color: var(--muted); margin-top: 4px; }
 `;
 
 export function renderIndexPage(config) {
@@ -200,6 +223,28 @@ export function renderIndexPage(config) {
     </section>
   </div>
 
+  <div id="edit-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="edit-modal-title">
+    <div class="modal">
+      <h2 id="edit-modal-title">修改短链</h2>
+      <form id="edit-form">
+        <div class="modal-field">
+          <label for="edit-key-input">短码</label>
+          <input id="edit-key-input" type="text" required>
+          <div id="edit-key-hint" class="hint">修改短码会自动迁移访问统计。</div>
+        </div>
+        <div class="modal-field">
+          <label for="edit-url-input">目标长链接（http/https）</label>
+          <input id="edit-url-input" type="url" required placeholder="https://example.com/new/target">
+        </div>
+        <div id="edit-banner" class="banner"></div>
+        <div class="modal-actions">
+          <button id="edit-cancel-btn" type="button" class="secondary">取消</button>
+          <button type="submit">保存修改</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <script>
     (() => {
       const APP_CONFIG = ${clientConfig};
@@ -229,12 +274,23 @@ export function renderIndexPage(config) {
       const listBanner = document.getElementById("list-banner");
       const tableWrap = document.getElementById("table-wrap");
 
+      const editModal = document.getElementById("edit-modal");
+      const editForm = document.getElementById("edit-form");
+      const editKeyInput = document.getElementById("edit-key-input");
+      const editKeyHint = document.getElementById("edit-key-hint");
+      const editUrlInput = document.getElementById("edit-url-input");
+      const editBanner = document.getElementById("edit-banner");
+      const editCancelBtn = document.getElementById("edit-cancel-btn");
+
       let allLinks = [];
       let lastCreatedShortUrl = "";
+      let editingOldKey = "";
 
       if (!APP_CONFIG.customLink) {
         customKeyWrap.style.display = "none";
         overwriteWrap.style.display = "none";
+        editKeyInput.readOnly = true;
+        editKeyHint.textContent = "当前配置禁用了自定义短码，仅可修改目标链接。";
       }
       if (!APP_CONFIG.loadKv) {
         listCard.style.display = "none";
@@ -358,6 +414,19 @@ export function renderIndexPage(config) {
             setTimeout(() => { copyBtn.textContent = "复制"; }, 1200);
           });
 
+          const editBtn = document.createElement("button");
+          editBtn.type = "button";
+          editBtn.className = "small secondary";
+          editBtn.textContent = "修改";
+          editBtn.addEventListener("click", () => {
+            editingOldKey = item.key;
+            editKeyInput.value = item.key;
+            editUrlInput.value = item.value;
+            hideBanner(editBanner);
+            editModal.classList.add("show");
+            editUrlInput.focus();
+          });
+
           const delBtn = document.createElement("button");
           delBtn.type = "button";
           delBtn.className = "danger";
@@ -374,6 +443,7 @@ export function renderIndexPage(config) {
           });
 
           actTd.appendChild(copyBtn);
+          actTd.appendChild(editBtn);
           actTd.appendChild(delBtn);
           tr.appendChild(actTd);
           tbody.appendChild(tr);
@@ -467,6 +537,45 @@ export function renderIndexPage(config) {
         loadLinks().catch(() => {});
       });
       searchInput.addEventListener("input", renderTable);
+
+      function closeEditModal() {
+        editModal.classList.remove("show");
+        editingOldKey = "";
+        hideBanner(editBanner);
+      }
+
+      editCancelBtn.addEventListener("click", closeEditModal);
+      editModal.addEventListener("click", (e) => {
+        if (e.target === editModal) {
+          closeEditModal();
+        }
+      });
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape" && editModal.classList.contains("show")) {
+          closeEditModal();
+        }
+      });
+
+      editForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        if (!editingOldKey) return;
+        hideBanner(editBanner);
+        try {
+          const newKey = editKeyInput.value.trim();
+          const newUrl = editUrlInput.value.trim();
+          const data = await callApi({
+            cmd: "update",
+            key: editingOldKey,
+            new_key: newKey,
+            url: newUrl,
+          });
+          closeEditModal();
+          await loadLinks();
+          showBanner(listBanner, "ok", "已更新短链 /" + data.key);
+        } catch (err) {
+          showBanner(editBanner, "err", err.message);
+        }
+      });
 
       const saved = getSavedToken();
       if (saved) {
